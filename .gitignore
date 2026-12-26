@@ -1,0 +1,9 @@
+vendor/
+native/
+out/
+**/obj/
+**/bin/
+*.user
+*.zip
+*.bin
+.vs/

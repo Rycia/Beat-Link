@@ -1,0 +1,9 @@
+﻿<Application x:Class="BeatBridge.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:BeatBridge"
+             StartupUri="ConsoleView.xaml">
+    <Application.Resources>
+         
+    </Application.Resources>
+</Application>

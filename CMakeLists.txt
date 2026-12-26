@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(BeatClock)
+include(vendor/link/AbletonLinkConfig.cmake)
+add_library(BeatClock SHARED clock.cpp)
+target_link_libraries(BeatClock PRIVATE Ableton::Link ws2_32 iphlpapi winmm)
+target_compile_definitions(BeatClock PRIVATE NOMINMAX _WIN32_WINNT=0x0A00)
+set_property(TARGET BeatClock PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)

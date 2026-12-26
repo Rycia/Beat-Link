@@ -1,0 +1,67 @@
+<Window x:Class="BeatBridge.ConsoleView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Beat Link" Width="790" Height="735" MinWidth="670" MinHeight="470"
+ WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="15" Background="#0F1017" Foreground="#F6F4FF">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#D6D4EC"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="13,9"/><Setter Property="Margin" Value="0,0,8,0"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="Padding" Value="9,7"/><Setter Property="Background" Value="#242433"/>
+   <Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#56526D"/>
+  </Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="9,7"/></Style>
+  <Style TargetType="Label"><Setter Property="Foreground" Value="#C8C4E3"/><Setter Property="Padding" Value="0,11,0,5"/></Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="26,18">
+   <Grid Margin="0,0,0,14">
+    <TextBlock Text="Beat Link" FontSize="30" FontWeight="Bold"/>
+    <TextBlock x:Name="Build" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#BAAFFA"/>
+   </Grid>
+   <Border Background="#20202E" Padding="18,14" CornerRadius="12">
+    <StackPanel>
+     <DockPanel>
+      <UniformGrid DockPanel.Dock="Right" Columns="4" Width="175" x:Name="Steps"/>
+      <TextBlock FontWeight="SemiBold" FontSize="24" Text="Offline" x:Name="Speed"/>
+     </DockPanel>
+     <TextBlock x:Name="From" Margin="0,6" TextWrapping="Wrap" Foreground="#86E3C0"/>
+     <ProgressBar Height="5" BorderThickness="0" Background="#423F53" Foreground="#86E3C0" x:Name="MeterBar" Maximum="1"/>
+     <TextBlock x:Name="Info" TextWrapping="Wrap" Margin="0,9,0,0" Text="Choose a role and audio endpoint."/>
+     <TextBlock x:Name="Counters" Foreground="#B0ABC7"/>
+    </StackPanel>
+   </Border>
+   <DockPanel Margin="0,14,0,0">
+    <Button DockPanel.Dock="Right" Content="Rescan audio" Margin="10,0,0,0" Click="ListAudio"/>
+    <ComboBox x:Name="Direction" ItemsSource="{Binding Modes}"/>
+   </DockPanel>
+   <Label x:Name="AudioLabel"/>
+   <ComboBox x:Name="EndpointList"/>
+   <StackPanel x:Name="Config">
+    <DockPanel Margin="0,10,0,0">
+     <ComboBox x:Name="Method" Width="265" DockPanel.Dock="Right"/>
+     <ComboBox x:Name="Side" Margin="0,0,10,0"/>
+    </DockPanel>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+     <StackPanel><Label x:Name="PrimaryLabel"/><ComboBox x:Name="Primary"/></StackPanel>
+     <StackPanel Grid.Column="2">
+      <Label x:Name="SecondaryLabel"/><ComboBox x:Name="EncodingChoice"/><TextBox x:Name="Offset"/>
+     </StackPanel>
+    </Grid>
+    <DockPanel x:Name="Destination">
+     <StackPanel DockPanel.Dock="Right" Width="104" Margin="12,0,0,0"><Label Content="TCP port"/><TextBox x:Name="Tcp"/></StackPanel>
+     <StackPanel><Label x:Name="DestinationTitle"/><TextBox x:Name="LocationBox"/></StackPanel>
+    </DockPanel>
+   </StackPanel>
+   <TextBlock TextWrapping="Wrap" Foreground="#C4C1D6" Margin="0,14" x:Name="Guide"/>
+   <WrapPanel>
+    <Button x:Name="Power" Content="Start" Background="#86E3C0" Click="PowerClick"/>
+    <Button x:Name="Share" Content="Copy invite" Click="ShareClick"/>
+    <Button x:Name="Ping" Content="Send test tone" ToolTip="Replaces 400 ms of outgoing audio. The audience will hear it." Click="PingClick"/>
+    <Button x:Name="ClearAccess" Content="Revoke access" Click="ResetAccess"/>
+   </WrapPanel>
+  </StackPanel>
+ </ScrollViewer>
+</Window>

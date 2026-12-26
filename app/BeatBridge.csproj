@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>2026.1225.1</Version><AssemblyName>Beat Link</AssemblyName><RootNamespace>BeatBridge</RootNamespace><UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+<ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><None Include="../native/Release/BeatClock.dll;../vendor/cloudflared.exe;../vendor/cloudflared-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/></ItemGroup></Project>
+
+
