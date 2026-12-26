@@ -37,6 +37,23 @@ Set these independently before connecting. The default route is **djay Pro → R
 
 ## Connections
 
+### Send an invite link
+
+1. Both people should use version 2026.1226.1 or later. The recipient can choose **Enable links** once to register the current executable for `beatlink://` links on their Windows account. Repeat after moving the app. Registration is optional.
+2. The host chooses the audio role, device and connection method, then **Start host → Copy invite link**. Send it privately. The link contains a temporary credential. Avoid posting it in public chats or on stream. Link handlers and clipboard history may retain it.
+3. The recipient opens the link or clicks **Paste invite link** in Beat Link. This selects the complementary role. If a device is missing, choose it and click **Connect**. Review the host address, audio direction, device and BPM profile before accepting. No audio is sent on opening a link.
+4. The host checks the device ID with the recipient and approves in-app. New links require a fresh decision even for a previously trusted device. Choosing **Accept for 24 hours** permits automatic retries for that device. An unused link expires in ten minutes. Once approved it is bound to one device for at most 24 hours while hosting. Stopping the host or generating another link invalidates the old link for new connections. Neither action replaces your network routing requirements.
+
+The original **Copy invite** button provides a reusable address and secret for manual setup. Use **Revoke access** while stopped to rotate that secret and remove saved approvals.
+
+### Connection protection and history
+
+**Connection history** shows the latest 200 local events, including endpoint, time, outcome and abbreviated authenticated device ID when available. Clear history independently of active bans or select an IP and lift its ban. Windows account protection covers the saved history and active bans on normal close. The log excludes invite keys, audio and message contents.
+
+The host permits 12 WebSocket connection attempts per known IP per rolling minute and 60 total per minute. Five invalid authentication proofs in five minutes block the address for 15 minutes. Timeouts and manual declines do not count. People sharing one public address share these limits. Short rate limits allow retry. A ban or invalid credential ends the current attempt.
+
+Direct mode uses the socket address. Quick tunnels use CF-Connecting-IP from the loopback connector. Other proxies default to a shared limit without IP bans. Only enable **My local proxy overwrites X-Real-IP** if your trusted local reverse proxy always replaces the incoming header with the verified client IP. Without a reliable address Beat Link avoids banning the entire proxy.
+
 - **Quick tunnel** starts the bundled official cloudflared helper with a temporary public URL and a loopback listener. It usually avoids inbound firewall rules and port forwarding. Outbound Cloudflare traffic must be allowed. [Cloudflare designates quick tunnels for testing](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). Restarting creates a different URL and requires a new invite.
 - **Direct** listens on all interfaces at TCP 47820 by default. Enter the host's reachable private IP, public IP or DNS name. Public hosting may need a firewall rule and router forwarding. A DNS record alone does not provide connectivity. Prefer a trusted LAN or secure proxy. No Windows firewall settings are changed.
 - **Reverse proxy** listens on 127.0.0.1 only. Advertise an address such as `wss://dj.example.net/beat` and have your existing TLS proxy or managed tunnel pass WebSocket upgrades to `http://127.0.0.1:47820/beat` on the host. Use a stable domain for unattended reconnection.

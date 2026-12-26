@@ -69,6 +69,7 @@
      <StackPanel DockPanel.Dock="Right" Width="104" Margin="12,0,0,0"><Label Content="TCP port"/><TextBox x:Name="Tcp"/></StackPanel>
      <StackPanel><Label x:Name="DestinationTitle"/><TextBox x:Name="LocationBox"/></StackPanel>
     </DockPanel>
+    <CheckBox x:Name="Trust" Foreground="White" Margin="0,6" Content="My local proxy overwrites X-Real-IP with the verified client IP"/>
    </StackPanel>
    <TextBlock TextWrapping="Wrap" Foreground="#C4C1D6" Margin="0,14" x:Name="Guide"/>
    <WrapPanel>
@@ -77,6 +78,12 @@
     <Button x:Name="Share" Content="Copy invite" Click="ShareClick"/>
     <Button x:Name="Ping" Content="Send test tone" ToolTip="Replaces 400 ms of outgoing audio. The audience will hear it." Click="PingClick"/>
     <Button x:Name="ClearAccess" Content="Revoke access" Click="ResetAccess"/>
+   </WrapPanel>
+   <WrapPanel Margin="0,10,0,0">
+    <Button x:Name="MakeLink" Content="Copy invite link" Click="MakeClick"/>
+    <Button Content="Paste invite link" Click="PasteClick"/>
+    <Button Content="Enable links" Click="EnableClick"/>
+    <Button Content="Connection history" Click="HistoryClick"/>
    </WrapPanel>
   </StackPanel>
  </ScrollViewer>

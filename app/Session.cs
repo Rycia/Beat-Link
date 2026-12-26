@@ -28,6 +28,9 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
     public volatile string Tempo = "Waiting for Link";
     int busy;
     public bool Transmit { get; init; }
+    readonly ConnectionGuard guard = prefs.Access;
+    public readonly InviteSlot Invitations = new();
+    public bool RequirePrompt { get; private set; }
     public static Uri Endpoint(string text, int port)
     {
         text = text.Trim();
@@ -66,12 +69,12 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
         {
             await ws.SendAsync(challenge, WebSocketMessageType.Binary, true, t);
             var reply = await Receive(ws, t);
-            if (reply.Length != 155) throw new IOException("Invalid identity");
+            if (reply.Length != 155) throw new InvalidDataException("Invalid identity");
             pub = reply[..91];
             signature = reply[91..];
             id.ImportSubjectPublicKeyInfo(pub, out var used);
             var proof = HMACSHA256.HashData(key.AsSpan(), [1, .. challenge, .. pub]);
-            if (used != 91 || !id.VerifyHash(proof, reply.AsSpan(91))) throw new IOException("Incorrect key.");
+            if (used != 91 || !id.VerifyHash(proof, reply.AsSpan(91))) throw new CryptographicException("Incorrect key.");
         }
         else
         {
@@ -126,24 +129,50 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
         server.Run(async ctx =>
         {
             if (ctx.Request.Path != "/beat" || !ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 404; return; }
+            var address = ConnectionGuard.Identify(o.Mode, ctx.Connection.RemoteIpAddress,
+                ctx.Request.Headers["CF-Connecting-IP"].ToString(), ctx.Request.Headers["X-Real-IP"].ToString(), prefs.TrustProxy);
+            int wait = guard.RetrySeconds(address);
+            if (wait > 0)
+            {
+                ctx.Response.StatusCode = 429;
+                ctx.Response.Headers.RetryAfter = wait.ToString();
+                return;
+            }
+            bool invited = ctx.Request.Headers["BeatLink-Invite"] == "1";
+            var credential = invited ? Invitations.Current() : key;
+            if (credential == null) { guard.Log(address, "Expired invite"); ctx.Response.StatusCode = 410; return; }
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, ctx.RequestAborted);
             byte[] session; string id;
-            try { (session, id) = await Handshake(ws, key, true, linked.Token); } catch { return; }
-            if (Interlocked.Exchange(ref busy, 1) != 0) return;
+            try { (session, id) = await Handshake(ws, credential, true, linked.Token); }
+            catch (Exception ex) when (ex is CryptographicException or InvalidDataException or ArgumentException)
+            {
+                guard.Invalid(address);
+                try { await ws.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Authentication failed", ct); } catch { }
+                return;
+            }
+            catch { guard.Log(address, "Handshake interrupted"); return; }
+            if (guard.Blocked(address)) return;
+            if (Interlocked.Exchange(ref busy, 1) != 0) { guard.Log(address, "Host busy", id); return; }
+            bool active = false;
             try
             {
-                var address = o.Mode == 1 ? ctx.Connection.RemoteIpAddress?.ToString() ?? "Direct" : "Via proxy";
-                bool accepted = await approve(id, address, linked.Token);
+                RequirePrompt = invited && Invitations.First(credential);
+                bool eligible = !invited || Invitations.Eligible(credential, id);
+                bool accepted = eligible && await approve(id, address, linked.Token);
+                if (invited && accepted) accepted = Invitations.Bind(credential, id);
+                if (invited && eligible && !accepted) Invitations.Cancel(credential);
+                guard.Log(address, accepted ? "Approved" : "Declined", id);
                 byte verdict = !accepted ? (byte)0 : Transmit ? (byte)1 : (byte)2;
                 byte[] notice = [verdict, .. HMACSHA256.HashData(session.AsSpan(), [3, verdict])];
                 await ws.SendAsync(notice, WebSocketMessageType.Binary, true, linked.Token);
+                active = accepted;
                 if (accepted && !Transmit) await Play(ws, session, linked.Token, () => { });
                 else if (accepted) await Send(ws, session, linked.Token);
                 else Status = "Declined · waiting for connection";
             }
             catch (Exception e) { Status = "Disconnected · " + e.GetBaseException().Message; }
-            finally { busy = 0; Pulse = -1; Peak = 0; Tempo = "Waiting for Link"; Stats = "Waiting for connection"; }
+            finally { if (active) guard.Log(address, "Disconnected", id); RequirePrompt = false; Pulse = -1; Peak = 0; Tempo = "Waiting for Link"; Stats = "Waiting for connection"; Interlocked.Exchange(ref busy, 0); }
         });
         await server.StartAsync(ct);
         Process? tunnel = null;
@@ -186,7 +215,8 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
     public async Task Join(CancellationToken ct)
     {
         var uri = Endpoint(o.Address, o.Port);
-        var key = Convert.FromHexString(o.Secret.Trim());
+        bool invited = o.Secret.StartsWith("i:");
+        var key = Convert.FromHexString((invited ? o.Secret[2..] : o.Secret).Trim());
         if (key.Length != 32) throw new FormatException("Paste the host's invitation with its 64-character key.");
         using var retry = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = retry.Token;
@@ -199,19 +229,42 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
             try
             {
                 using var ws = new ClientWebSocket();
+                if (invited) ws.Options.SetRequestHeader("BeatLink-Invite", "1");
+                ws.Options.CollectHttpResponseDetails = true;
+                guard.Log(uri.Authority, "Joining");
                 ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(5);
                 ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(8);
                 Status = "Connecting to " + uri.Host;
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
                 attempt.CancelAfter(12000);
-                await ws.ConnectAsync(uri, attempt.Token);
+                try { await ws.ConnectAsync(uri, attempt.Token); }
+                catch (WebSocketException) when (ws.HttpStatusCode is HttpStatusCode.Gone or HttpStatusCode.TooManyRequests)
+                {
+                    guard.Log(uri.Authority, "Host rejected request");
+                    if (ws.HttpStatusCode == HttpStatusCode.TooManyRequests &&
+                        ws.HttpResponseHeaders?.TryGetValue("Retry-After", out var values) == true &&
+                        int.TryParse(values.FirstOrDefault(), out var seconds) && seconds is > 0 and <= 60)
+                    {
+                        Status = $"Rate limited · retrying in {seconds}s";
+                        await Task.Delay(seconds * 1000, token);
+                        continue;
+                    }
+                    throw new InvalidOperationException(ws.HttpStatusCode == HttpStatusCode.Gone ? "Invite expired. Ask for a new link." : "Host rate limit or temporary ban. Try again later.");
+                }
                 var (session, id) = await Handshake(ws, key, false, attempt.Token);
                 Status = "Awaiting approval · device " + id[..16];
-                var decision = await Receive(ws, token);
+                byte[] decision;
+                try { decision = await Receive(ws, token); }
+                catch (IOException) when (ws.CloseStatus == WebSocketCloseStatus.PolicyViolation)
+                {
+                    guard.Log(uri.Authority, "Authentication failed");
+                    throw new InvalidOperationException("Authentication failed. Request a fresh invite.");
+                }
                 if (decision.Length != 33 || !CryptographicOperations.FixedTimeEquals(
                     decision.AsSpan(1), HMACSHA256.HashData(session.AsSpan(), [3, decision[0]])))
                     throw new InvalidOperationException("Host verification failed.");
-                if (decision[0] == 0) throw new InvalidOperationException("Connection declined.");
+                if (decision[0] == 0) { guard.Log(uri.Authority, "Declined by host"); throw new InvalidOperationException("Connection declined."); }
+                guard.Log(uri.Authority, "Host accepted");
                 if (decision[0] != (Transmit ? 2 : 1)) throw new InvalidOperationException("Choose one DJ and one VJ.");
                 void Active()
                 {
@@ -229,6 +282,7 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
             }
             catch (Exception e) when (!ct.IsCancellationRequested && e is WebSocketException or IOException or OperationCanceledException)
             {
+                guard.Log(uri.Authority, "Disconnected · retry");
                 if (token.IsCancellationRequested) break;
                 if (streaming)
                 {
@@ -240,6 +294,7 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
                 Peak = 0; Pulse = -1; Stats = ""; Tempo = "Waiting for Link";
                 try { await Task.Delay(wait * 1000, token); } catch (OperationCanceledException) { break; }
             }
+            finally { if (streaming) guard.Log(uri.Authority, "Session closed"); }
         }
         if (!ct.IsCancellationRequested) throw new TimeoutException("Disconnected for 10 minutes. Connect to try again.");
     }

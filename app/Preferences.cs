@@ -5,6 +5,10 @@ namespace BeatBridge;
 
 class Preferences
 {
+    public bool TrustProxy;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConnectionGuard Access { get; } = new();
+    public AccessState History { get => Access.Snapshot(); set => Access.Restore(value); }
     public bool VjHosts = true;
     public string SourceProfile = "djay Pro", DestinationProfile = "Resolume";
     public string OscPort = "7000";

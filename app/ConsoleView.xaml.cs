@@ -21,7 +21,9 @@ public partial class ConsoleView : Window
     internal ConsoleView(Preferences model)
     {
         InitializeComponent();
+        LocationBox.TextChanged += delegate { pendingInvite = null; };
         settings = model;
+        Trust.IsChecked = settings.TrustProxy;
         Build.Text = $"48 kHz   /   Stereo      •      {GetType().Assembly.GetName().Version!.ToString(3)}";
         foreach (var n in Enumerable.Range(1, 4))
             Steps.Children.Add(new Label { Content = n, HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(6), Margin = new Thickness(3) });
@@ -42,7 +44,7 @@ public partial class ConsoleView : Window
         Side.SelectionChanged += delegate
         {
             if (hosting) settings.Host = LocationBox.Text;
-            else settings.Join = LocationBox.Text;
+            else if (!LocationBox.Text.Contains("#i:")) settings.Join = LocationBox.Text;
             SelectSide();
         };
         EndpointList.SelectionChanged += delegate
@@ -61,11 +63,12 @@ public partial class ConsoleView : Window
     void Capture()
     {
         settings.Role = Direction.SelectedIndex;
+        settings.TrustProxy = Trust.IsChecked == true;
         settings.Trim = Offset.Text;
         settings.Port = Tcp.Text;
         settings.Quality = EncodingChoice.SelectedIndex;
         settings.OscPort = OscNumber.Text;
-        if(MidiDevices.SelectedItem is string port) settings.MidiPort=port;
+        if (MidiDevices.SelectedItem is string port) settings.MidiPort = port;
         if (Timing.SelectedItem is TempoProfile profile)
         {
             if (sender) settings.SourceProfile = profile.Name;
@@ -74,7 +77,7 @@ public partial class ConsoleView : Window
         settings.Mode = Method.SelectedIndex;
         settings.VjHosts = hosting != sender;
         if (hosting) settings.Host = LocationBox.Text;
-        else settings.Join = LocationBox.Text;
+        else if (pendingInvite == null && !LocationBox.Text.Contains("#i:") && !LocationBox.Text.StartsWith("beatlink:", StringComparison.OrdinalIgnoreCase)) settings.Join = LocationBox.Text;
         var chosen = (EndpointList.SelectedItem as Route)?.Key;
         if (sender)
         {
@@ -115,8 +118,8 @@ public partial class ConsoleView : Window
     {
         if (Timing.SelectedItem is not TempoProfile profile) return;
         TimingHelp.Text = profile.Help;
-        MidiPanel.Visibility=Downbeat.Visibility=profile.Kind==TempoKind.Mixxx ? Visibility.Visible : Visibility.Collapsed;
-        if(profile.Kind==TempoKind.Mixxx) ListMidi();
+        MidiPanel.Visibility = Downbeat.Visibility = profile.Kind == TempoKind.Mixxx ? Visibility.Visible : Visibility.Collapsed;
+        if (profile.Kind == TempoKind.Mixxx) ListMidi();
         OscBox.Visibility = profile.Kind == TempoKind.Osc ? Visibility.Visible : Visibility.Collapsed;
         Offset.IsEnabled = profile.Kind == TempoKind.Link;
     }
@@ -130,6 +133,8 @@ public partial class ConsoleView : Window
     }
     void Instructions()
     {
+        Trust.Visibility = hosting && Method.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+        MakeLink.Visibility = hosting ? Visibility.Visible : Visibility.Collapsed;
         Destination.Visibility = hosting && Method.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
         Guide.Text = (hosting ? Method.SelectedIndex switch
         {
@@ -150,16 +155,17 @@ public partial class ConsoleView : Window
     }
     void ListMidi()
     {
-        var previous=MidiDevices.SelectedItem as string ?? settings.MidiPort;
-        MidiDevices.ItemsSource=MixxxInput.Ports();
-        MidiDevices.SelectedItem=previous;
-        if(MidiDevices.Items.Count==0) TimingHelp.Text="Create a virtual MIDI port first, then rescan audio and enable MIDI for light in Mixxx.";
+        var previous = MidiDevices.SelectedItem as string ?? settings.MidiPort;
+        MidiDevices.ItemsSource = MixxxInput.Ports();
+        MidiDevices.SelectedItem = previous;
+        if (MidiDevices.Items.Count == 0) TimingHelp.Text = "Create a virtual MIDI port first, then rescan audio and enable MIDI for light in Mixxx.";
     }
-    void ListAudio(object sender, RoutedEventArgs e){
+    void ListAudio(object sender, RoutedEventArgs e)
+    {
         Populate((EndpointList.SelectedItem as Route)?.Key);
-        if(MidiPanel.IsVisible && link==null)TimingInstructions();
+        if (MidiPanel.IsVisible && link == null) TimingInstructions();
     }
-    void Realign(object sender,RoutedEventArgs e)=>link?.Grid?.NextBar();
+    void Realign(object sender, RoutedEventArgs e) => link?.Grid?.NextBar();
     void RenderState()
     {
         bool idle = shutdown == null;
@@ -168,19 +174,20 @@ public partial class ConsoleView : Window
         Power.IsEnabled = idle ? EndpointList.SelectedItem != null : !shutdown!.IsCancellationRequested;
         Ping.IsEnabled = link?.OnAir == true;
         Share.IsEnabled = ticket.Length > 0;
+        MakeLink.IsEnabled = Share.IsEnabled;
         if (link != null) Info.Text = link.Status;
         From.Text = link?.Origin is { Length: > 0 } label ? "DJ source   /   " + label : "";
         Speed.Text = link?.Tempo ?? "Offline";
         Counters.Text = link?.Stats ?? "";
-        Downbeat.IsEnabled=link?.OnAir==true;
-        bool fresh=link!=null && Environment.TickCount64-link.Analyzer.Last<200;
-        if(!fresh && link?.Pulse>=0) Speed.Text="Waiting for audio";
-        double cycle=fresh && link!.Pulse>=0 ? link.Cycle : 0;
-        BeatPhase.Value=cycle%1;
-        BarPhase.Value=cycle/4;
-        Spectrum.Update(fresh?link!.Analyzer:null);
-        LeftLevel.Value=Spectrum.L;
-        RightLevel.Value=Spectrum.R;
+        Downbeat.IsEnabled = link?.OnAir == true;
+        bool fresh = link != null && Environment.TickCount64 - link.Analyzer.Last < 200;
+        if (!fresh && link?.Pulse >= 0) Speed.Text = "Waiting for audio";
+        double cycle = fresh && link!.Pulse >= 0 ? link.Cycle : 0;
+        BeatPhase.Value = cycle % 1;
+        BarPhase.Value = cycle / 4;
+        Spectrum.Update(fresh ? link!.Analyzer : null);
+        LeftLevel.Value = Spectrum.L;
+        RightLevel.Value = Spectrum.R;
         for (int n = 0; n < 4; n++)
         {
             var pad = (Label)Steps.Children[n];
@@ -206,7 +213,7 @@ public partial class ConsoleView : Window
         return Dispatcher.InvokeAsync(() =>
         {
             if (cancellation.IsCancellationRequested) return false;
-            if (settings.Allowed(identity)) return true;
+            if (link?.RequirePrompt != true && settings.Allowed(identity)) return true;
             var box = new StackPanel { Margin = new Thickness(22) };
             var prompt = new Window
             {
@@ -219,7 +226,7 @@ public partial class ConsoleView : Window
             };
             box.Children.Add(new TextBlock
             {
-                Text = $"Connection from {source}\nConfirm receiver ID  {identity[..16]}",
+                Text = $"Connection from {source}\nConfirm device ID  {identity[..16]}\n{(sender ? "Send your audio and timing" : "Receive audio and timing")}",
                 FontSize = 17,
                 Margin = new Thickness(6, 0, 6, 12)
             });
@@ -239,6 +246,7 @@ public partial class ConsoleView : Window
             deadline.CancelAfter(90000);
             using var watch = deadline.Token.Register(() => Dispatcher.InvokeAsync(() => { if (prompt.IsVisible) prompt.Close(); }));
             if (prompt.ShowDialog() != true || deadline.IsCancellationRequested) return false;
+            if (link?.RequirePrompt == true && !remember) settings.Trusted.Remove(identity);
             if (remember)
             {
                 settings.Trusted[identity] = DateTimeOffset.UtcNow.AddDays(1);
@@ -254,20 +262,28 @@ public partial class ConsoleView : Window
         try
         {
             Capture();
+            if (!hosting && LocationBox.Text.StartsWith("beatlink://", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Dispatcher.InvokeAsync(() => Review(LocationBox.Text)); return;
+            }
             if (!int.TryParse(settings.Port, out int port) || port is < 1 or > 65535) throw new FormatException("Invalid TCP port.");
             var timing = (TempoProfile)Timing.SelectedItem;
-            if(timing.Kind==TempoKind.Mixxx && MidiDevices.SelectedItem==null)throw new FormatException("Choose the same MIDI port used by Mixxx.");
+            if (timing.Kind == TempoKind.Mixxx && MidiDevices.SelectedItem == null) throw new FormatException("Choose the same MIDI port used by Mixxx.");
             int osc = 7000, offset = 0;
-            if (timing.Kind == TempoKind.Osc && (!int.TryParse(settings.OscPort,out osc) || osc is <1 or >65535))
+            if (timing.Kind == TempoKind.Osc && (!int.TryParse(settings.OscPort, out osc) || osc is < 1 or > 65535))
                 throw new FormatException("Enter the OSC input port from Resolume.");
             if (!sender && timing.Kind == TempoKind.Link && (!int.TryParse(settings.Trim, out offset) || offset is < -1000 or > 1000)) throw new FormatException("Use an offset within ±1000 ms.");
             var fields = LocationBox.Text.Trim().Split('#');
+            if (!hosting && pendingInvite is { } offer && offer.Address == LocationBox.Text && offer.Send == sender)
+                fields = [offer.Address, "i:" + offer.Secret];
+            if (!hosting && fields.Length == 2 && fields[1].StartsWith("i:") &&
+                MessageBox.Show(this, $"Connect to {Session.Endpoint(fields[0], port).AbsoluteUri}?\n{(sender ? "SEND audio from" : "RECEIVE audio on")} {route.Label}\nTiming: {timing.Name}\nOnly accept if you know the host.", "Accept Beat Link invitation?", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (!hosting && fields.Length != 2) throw new FormatException("The invite should include an address and private key.");
             if (!hosting || settings.Mode != 0) _ = Session.Endpoint(fields[0], port);
             var options = new Options(route.Key, route.Monitor, settings.Quality == 1, delays[settings.Buffer], offset, settings.Mode, port, fields[0], fields[^1]);
             shutdown = new CancellationTokenSource();
             link = new Session(options, value => Dispatcher.Invoke(() => { ticket = value; }), settings, Permit)
-                { Routing = route, Transmit = sender, Timing = timing, OscPort = osc, MidiPort=settings.MidiPort };
+            { Routing = route, Transmit = sender, Timing = timing, OscPort = osc, MidiPort = settings.MidiPort };
             RenderState();
             await Task.Run(() => hosting ? link.Host(shutdown.Token) : link.Join(shutdown.Token));
             Info.Text = "Session ended.";

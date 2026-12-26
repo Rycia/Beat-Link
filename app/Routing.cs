@@ -96,8 +96,8 @@ partial class Session
     public volatile string Origin = "";
     public volatile bool OnAir;
     public readonly LineCheck Check = new();
-    public TempoProfile Timing {get;init;} = TempoProfile.Choices(false)[0];
-    public int OscPort {get;init;} = 7000;
+    public TempoProfile Timing { get; init; } = TempoProfile.Choices(false)[0];
+    public int OscPort { get; init; } = 7000;
     public string MidiPort { get; init; } = "";
     public readonly Analyzer Analyzer = new();
     public volatile MixxxClock? Grid;
@@ -155,8 +155,8 @@ partial class Session
                 int shift = -(int)(pending * 1000000L / 384000);
                 double speed = 0, phase = 0;
                 int peers = timeline?.Read(shift, out speed, out phase) ?? 0;
-                speed = Timing.SourceTempo(peers,speed);
-                if (mixxx != null) (speed,phase) = mixxx.Clock.At(Stopwatch.GetTimestamp(),shift);
+                speed = Timing.SourceTempo(peers, speed);
+                if (mixxx != null) (speed, phase) = mixxx.Clock.At(Stopwatch.GetTimestamp(), shift);
                 var block = new Frame(++number, speed, phase, pcm, route.Label);
                 Meter(block, peers, o.Compact ? "Opus · 320 kbps" : "Float PCM · 48 kHz");
                 await socket.SendAsync(signal.Seal(block), WebSocketMessageType.Binary, true, lifetime);
