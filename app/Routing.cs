@@ -96,11 +96,13 @@ partial class Session
     public volatile string Origin = "";
     public volatile bool OnAir;
     public readonly LineCheck Check = new();
+    public TempoProfile Timing {get;init;} = TempoProfile.Choices(false)[0];
+    public int OscPort {get;init;} = 7000;
 
     protected virtual async Task Send(WebSocket socket, byte[] secret, CancellationToken lifetime)
     {
         using var signal = new Codec(secret, o.Compact);
-        using var timeline = new Clock();
+        using var timeline = Timing.Kind == TempoKind.Link ? new Clock() : null;
         using var bay = new PatchBay();
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         Task incoming = Receive(socket, ending.Token);
@@ -146,8 +148,9 @@ partial class Session
                 bay.Samples.Read(pcm, 0, pcm.Length);
                 Check.Apply(pcm);
                 int shift = -(int)(pending * 1000000L / 384000);
-                int peers = timeline.Read(shift, out var speed, out var phase);
-                var block = new Frame(++number, peers > 0 ? speed : 0, phase, pcm, route.Label);
+                double speed = 0, phase = 0;
+                int peers = timeline?.Read(shift, out speed, out phase) ?? 0;
+                var block = new Frame(++number, Timing.SourceTempo(peers,speed), phase, pcm, route.Label);
                 Meter(block, peers, o.Compact ? "Opus · 320 kbps" : "Float PCM · 48 kHz");
                 await socket.SendAsync(signal.Seal(block), WebSocketMessageType.Binary, true, lifetime);
                 deadline += 5;
@@ -166,15 +169,17 @@ partial class Session
     protected virtual async Task Play(WebSocket socket, byte[] secret, CancellationToken lifetime, Action ready)
     {
         using var signal = new Codec(secret);
-        using var timeline = new Clock();
+        using var timeline = Timing.Kind == TempoKind.Link ? new Clock() : null;
+        using var osc = Timing.Kind == TempoKind.Osc ? new TempoOutput(OscPort) : null;
         using var bay = new PatchBay();
         long previous = -1;
         void Sync(Frame block, int lead)
         {
             int adjustment = (o.Trim + 10) * 1000 + lead;
-            if (block.Bpm > 0) timeline.Set(adjustment, block.Bpm, block.Beat);
-            int peers = timeline.Read(0, out _, out _);
-            Meter(block, peers, $"{o.Buffer} ms target");
+            if (block.Bpm > 0) timeline?.Set(adjustment, block.Bpm, block.Beat);
+            osc?.Update(block.Bpm);
+            int peers = timeline?.Read(0, out _, out _) ?? 0;
+            Meter(block, peers, osc?.Failed == true ? "OSC send failed" : $"{o.Buffer} ms target");
         }
         var buffer = new Playout(o.Buffer, Sync);
         try

@@ -8,12 +8,21 @@ A Windows x64 desktop app for a remote DJ and a visuals operator. Each 5 ms ster
 
 Beat Link runs one instance per Windows session. Either side can host. The host approves the connection and the joining PC retries after a drop. Audio always travels from DJ to VJ.
 
-1. On the DJ PC, play a track with a checked beat grid. Turn on [Ableton Link in VirtualDJ](https://virtualdj.com/wiki/abletonlink.html) on the Master panel. Select **DJ** in Beat Link and pick one Windows recording device or playback loopback. Loopback includes all apps using that endpoint. Use a dedicated master output. ASIO-only or exclusive playback may need an interface loopback or a virtual cable.
+1. On the DJ PC, play a track with a checked beat grid. For [djay Pro on Windows](https://help.algoriddim.com/user-manual/djay-pro-windows/dj-tools/performance-tools/ableton-link), enable Ableton Link in Settings and turn SYNC on for the playing deck. No Ableton Live installation is needed. Select **DJ** in Beat Link, choose **djay Pro** under **BPM source** and pick one Windows recording device or playback loopback. Loopback includes all apps using that endpoint. Use a dedicated master output. ASIO-only or exclusive playback may need an interface loopback or a virtual cable.
 2. On the VJ PC, enable [Link in Resolume](https://resolume.com/support/en/link) from View → Show Ableton Link and activate the Link button. Enable Link in Ableton Live if used. Start transport separately. Choose **VJ**, choose an output device, select **Host · accept incoming** and a connection method below. Click **Start host**, then **Copy invite**. Send the invite privately to the DJ. The secret after # must stay off stream.
 3. On the DJ PC, select **Join · use invitation**, paste the complete invitation, choose the audio format and click **Connect**.
 4. Compare the receiver ID over a separate trusted channel. The host can decline, accept once or trust this device for 24 hours. Capture starts after acceptance. Use **Revoke access** while stopped to clear approvals and invalidate previous invitations.
 5. Test at low monitor volume before going live. **Send test tone** replaces 400 ms of the outgoing mix with a faded 660 Hz beep, including when the source is quiet. Viewers will hear it. Either operator can switch endpoints during a session. A switch can briefly interrupt audio.
 6. For OBS, choose a virtual cable's playback endpoint on the VJ PC, then select its paired recording endpoint in OBS and Resolume External FFT. Monitor through OBS once, avoiding duplicate desktop capture. Alternatively capture the selected physical playback endpoint in OBS.
+
+## BPM source and destination
+
+Set these independently before connecting. The default route is **djay Pro → Resolume** with tempo and four-beat phase. On the receiving PC select **Resolume** under **BPM destination** and turn on Link in Resolume. Leave Link off in other apps if you only want Resolume to follow.
+
+- App presets provide setup instructions for djay Pro, [Serato DJ Pro](https://support.serato.com/hc/en-us/articles/228009728-Using-Link), [VirtualDJ](https://virtualdj.com/wiki/abletonlink.html), Resolume and Ableton Live. Link shares a clock and reports a peer count. It cannot identify an app by name. Each named source preset needs exactly one Link peer. If multiple peers are detected the audio keeps flowing but outgoing timing pauses. Make sure the sole peer is the intended one.
+- **Shared Link session** permits multiple peers. All Link destination presets drive the local session and affect every app that joins it.
+- **Resolume OSC** sends BPM only to the OSC input port on this computer via /composition/tempocontroller/tempo. Enable OSC input in Resolume, match its port (usually 7000), and disable Link there. This keeps other Link sessions independent. OSC does not synchronize phase or confirm delivery.
+- **Audio only** disables timing at the source. **Display only** shows received timing without sending it to any app.
 
 ## Connections
 

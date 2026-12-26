@@ -32,6 +32,8 @@ public partial class ConsoleView : Window
         Side.ItemsSource = new[] { "Host · accept incoming", "Join · use invitation" };
         Tcp.Text = settings.Port;
         Offset.Text = settings.Trim;
+        OscNumber.Text = settings.OscPort;
+        Timing.SelectionChanged += delegate { TimingInstructions(); };
         EncodingChoice.ItemsSource = new[] { "Uncompressed float PCM", "Low-delay Opus 320 kbps" };
         EncodingChoice.SelectedIndex = settings.Quality;
         Configure();
@@ -62,6 +64,12 @@ public partial class ConsoleView : Window
         settings.Trim = Offset.Text;
         settings.Port = Tcp.Text;
         settings.Quality = EncodingChoice.SelectedIndex;
+        settings.OscPort = OscNumber.Text;
+        if (Timing.SelectedItem is TempoProfile profile)
+        {
+            if (sender) settings.SourceProfile = profile.Name;
+            else settings.DestinationProfile = profile.Name;
+        }
         settings.Mode = Method.SelectedIndex;
         settings.VjHosts = hosting != sender;
         if (hosting) settings.Host = LocationBox.Text;
@@ -85,6 +93,11 @@ public partial class ConsoleView : Window
     void Configure()
     {
         sender = Direction.SelectedIndex == 0;
+        TimingTitle.Content = sender ? "BPM source" : "BPM destination";
+        var profiles = TempoProfile.Choices(sender);
+        Timing.ItemsSource = profiles;
+        string selected = sender ? settings.SourceProfile : settings.DestinationProfile;
+        Timing.SelectedItem = profiles.FirstOrDefault(p => p.Name == selected) ?? profiles[0];
         PrimaryLabel.Content = "Receive buffer";
         Primary.IsEnabled = !sender;
         SecondaryLabel.Content = sender ? "Audio format" : "Link offset in ms (+ delays)";
@@ -97,6 +110,13 @@ public partial class ConsoleView : Window
         SelectSide();
         Populate(sender ? settings.Input : settings.Output);
     }
+    void TimingInstructions()
+    {
+        if (Timing.SelectedItem is not TempoProfile profile) return;
+        TimingHelp.Text = profile.Help;
+        OscBox.Visibility = profile.Kind == TempoKind.Osc ? Visibility.Visible : Visibility.Collapsed;
+        Offset.IsEnabled = profile.Kind == TempoKind.Link;
+    }
     void SelectSide()
     {
         hosting = Side.SelectedIndex == 0;
@@ -108,7 +128,7 @@ public partial class ConsoleView : Window
     void Instructions()
     {
         Destination.Visibility = hosting && Method.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Guide.Text = (sender ? "Switch on Link on VirtualDJ’s master. " : "Enable Link in Resolume and Live. Incoming tempo controls local Link. ") + (hosting ? Method.SelectedIndex switch
+        Guide.Text = (hosting ? Method.SelectedIndex switch
         {
             0 => "Temporary Cloudflare tunnel. Copy the new private invite after each start.",
             1 => "Direct mode listens on all interfaces. Remote access may require a firewall rule and port forwarding.",
@@ -213,13 +233,18 @@ public partial class ConsoleView : Window
         {
             Capture();
             if (!int.TryParse(settings.Port, out int port) || port is < 1 or > 65535) throw new FormatException("Invalid TCP port.");
-            if (!int.TryParse(settings.Trim, out int offset) || offset is < -1000 or > 1000) throw new FormatException("Use an offset within ±1000 ms.");
+            var timing = (TempoProfile)Timing.SelectedItem;
+            int osc = 7000, offset = 0;
+            if (timing.Kind == TempoKind.Osc && (!int.TryParse(settings.OscPort,out osc) || osc is <1 or >65535))
+                throw new FormatException("Enter the OSC input port from Resolume.");
+            if (!sender && timing.Kind == TempoKind.Link && (!int.TryParse(settings.Trim, out offset) || offset is < -1000 or > 1000)) throw new FormatException("Use an offset within ±1000 ms.");
             var fields = LocationBox.Text.Trim().Split('#');
             if (!hosting && fields.Length != 2) throw new FormatException("The invite should include an address and private key.");
             if (!hosting || settings.Mode != 0) _ = Session.Endpoint(fields[0], port);
             var options = new Options(route.Key, route.Monitor, settings.Quality == 1, delays[settings.Buffer], offset, settings.Mode, port, fields[0], fields[^1]);
             shutdown = new CancellationTokenSource();
-            link = new Session(options, value => Dispatcher.Invoke(() => { ticket = value; }), settings, Permit) { Routing = route, Transmit = sender };
+            link = new Session(options, value => Dispatcher.Invoke(() => { ticket = value; }), settings, Permit)
+                { Routing = route, Transmit = sender, Timing = timing, OscPort = osc };
             RenderState();
             await Task.Run(() => hosting ? link.Host(shutdown.Token) : link.Join(shutdown.Token));
             Info.Text = "Session ended.";

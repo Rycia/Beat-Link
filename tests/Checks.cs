@@ -15,8 +15,30 @@ class Checks
     static void Main()
     {
         var prefs = new Preferences { Role = 1, Join = "lan.example", Output = "out" };
-        _ = new ConsoleView(prefs);
-        _ = new ConsoleView(new Preferences());
+        var window = new ConsoleView(prefs);
+        Expect(((TempoProfile)window.Timing.SelectedItem).Name=="Resolume","default VJ output");
+        window.Direction.SelectedIndex=0;
+        Expect(((TempoProfile)window.Timing.SelectedItem).Name=="djay Pro","default DJ source");
+        foreach(var p in TempoProfile.Choices(true).Where(p=>p.Single))
+        {
+            if(p.SourceTempo(0,125)!=0 || p.SourceTempo(1,125)!=125 || p.SourceTempo(2,125)!=0)
+                throw new Exception("single-peer gating failed");
+        }
+        Expect(TempoProfile.Choices(true).Single(p=>p.Name=="Shared Link session").SourceTempo(3,121)==121 &&
+            TempoProfile.Choices(true).Last().SourceTempo(1,121)==0,"shared and disabled routing");
+        using(var listener=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0)))
+        {
+            var remote=new System.Net.IPEndPoint(System.Net.IPAddress.Any,0);
+            listener.Client.ReceiveTimeout=2500;
+            using var osc=new TempoOutput(((System.Net.IPEndPoint)listener.Client.LocalEndPoint!).Port);
+            foreach(float speed in new[]{123.5f,149f}){
+                osc.Update(speed);
+                var packet=listener.Receive(ref remote);
+                Expect(System.Text.Encoding.ASCII.GetString(packet[..^4])=="/composition/tempocontroller/tempo\0\0,f\0\0" &&
+                    System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(packet.AsSpan(packet.Length-4))==speed,"OSC "+speed);
+            }
+        }
+        prefs.SourceProfile="Serato DJ Pro";prefs.DestinationProfile="Display only";
         Expect(Session.Endpoint("10.0.0.2", 9000).Port == 9000 &&
             Session.Endpoint("198.51.100.3", 7000).AbsolutePath == "/beat" &&
             Session.Endpoint("wss://music.example", 7000).Port == 443, "Windows views and endpoints");
@@ -26,6 +48,7 @@ class Checks
             prefs.Trusted["test"] = DateTimeOffset.UtcNow.AddHours(24);
             prefs.Save(path);
             var stored = Preferences.Load(path);
+            Expect(stored.SourceProfile=="Serato DJ Pro"&&stored.DestinationProfile=="Display only","stored profiles");
             Expect(stored.Output == "out" && stored.Join == prefs.Join && stored.MyId() == prefs.MyId() && stored.Allowed("test"), "saved settings and approval");
             stored.Trusted["test"] = DateTimeOffset.UtcNow.AddSeconds(-2);
             Expect(!stored.Allowed("test"), "approval expiry");

@@ -93,7 +93,14 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
         if (f.Id % 10 == 0 || f.Id == 1)
         {
             Tempo = f.Bpm > 0 ? $"{f.Bpm:F2} BPM" : "Audio only · no DJ clock";
-            Stats = $"{peers} local Link peers    /    " + extra;
+            if (Transmit && Timing.Single && peers > 1) Tempo = "Multiple Link peers · timing paused";
+            if (Transmit && Timing.Kind == TempoKind.Off) Tempo = "Audio only";
+            Stats = Timing.Kind switch
+            {
+                TempoKind.Link => $"{Timing.Name} preset · {peers} Link peers · " + extra,
+                TempoKind.Osc => $"Resolume OSC · localhost:{OscPort} · " + extra,
+                _ => Timing.Name + " · " + extra
+            };
         }
     }
     public async Task Host(CancellationToken ct)

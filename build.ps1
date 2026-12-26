@@ -24,10 +24,11 @@ cmake --build native --config Release
 Confirm-BuildStep
 dotnet run --project tests -c Release -r win-x64 --self-contained
 Confirm-BuildStep
-dotnet publish app -c Release -r win-x64 --self-contained -o out/Beat-Link -p:DebugType=None
-Confirm-BuildStep
-Copy-Item README.md,LICENSE out/Beat-Link
-New-Item -ItemType Directory -Force out/Beat-Link/notices | Out-Null
-Copy-Item notices/* out/Beat-Link/notices -Force
 $version = ([xml](Get-Content app/BeatBridge.csproj -Raw)).Project.PropertyGroup.Version
-Compress-Archive -Path out/Beat-Link -DestinationPath "out/Beat-Link-$version-win-x64.zip" -Force
+$folder = "out/$version/Beat-Link"
+dotnet publish app -c Release -r win-x64 --self-contained -o $folder -p:DebugType=None
+Confirm-BuildStep
+Copy-Item README.md,LICENSE $folder
+New-Item -ItemType Directory -Force "$folder/notices" | Out-Null
+Copy-Item notices/* "$folder/notices" -Force
+Compress-Archive -Path $folder -DestinationPath "out/Beat-Link-$version-win-x64.zip" -Force
