@@ -24,6 +24,7 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
     public volatile string Stats = "";
     public volatile float Peak;
     public volatile int Pulse = -1;
+    public volatile float Cycle;
     public volatile string Tempo = "Waiting for Link";
     int busy;
     public bool Transmit { get; init; }
@@ -86,6 +87,8 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
 
     void Meter(Frame f, int peers, string extra)
     {
+        Analyzer.Push(f.Audio);
+        Cycle = f.Bpm > 0 ? (float)((f.Beat % 4 + 4) % 4) : 0;
         float max = 0;
         foreach (var x in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(f.Audio.AsSpan())) max = Math.Max(max, Math.Abs(x));
         Peak = Math.Max(Peak * .84f, max);
@@ -95,10 +98,12 @@ partial class Session(Options o, Action<string> invite, Preferences prefs, Func<
             Tempo = f.Bpm > 0 ? $"{f.Bpm:F2} BPM" : "Audio only · no DJ clock";
             if (Transmit && Timing.Single && peers > 1) Tempo = "Multiple Link peers · timing paused";
             if (Transmit && Timing.Kind == TempoKind.Off) Tempo = "Audio only";
+            if (Transmit && Timing.Kind == TempoKind.Mixxx && f.Bpm == 0) Tempo = "Waiting for Mixxx";
             Stats = Timing.Kind switch
             {
                 TempoKind.Link => $"{Timing.Name} preset · {peers} Link peers · " + extra,
                 TempoKind.Osc => $"Resolume OSC · localhost:{OscPort} · " + extra,
+                TempoKind.Mixxx => $"Mixxx · {MidiPort} · " + extra,
                 _ => Timing.Name + " · " + extra
             };
         }

@@ -98,10 +98,15 @@ partial class Session
     public readonly LineCheck Check = new();
     public TempoProfile Timing {get;init;} = TempoProfile.Choices(false)[0];
     public int OscPort {get;init;} = 7000;
+    public string MidiPort { get; init; } = "";
+    public readonly Analyzer Analyzer = new();
+    public volatile MixxxClock? Grid;
 
     protected virtual async Task Send(WebSocket socket, byte[] secret, CancellationToken lifetime)
     {
         using var signal = new Codec(secret, o.Compact);
+        using var mixxx = Timing.Kind == TempoKind.Mixxx ? new MixxxInput(MidiPort) : null;
+        Grid = mixxx?.Clock;
         using var timeline = Timing.Kind == TempoKind.Link ? new Clock() : null;
         using var bay = new PatchBay();
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
@@ -150,7 +155,9 @@ partial class Session
                 int shift = -(int)(pending * 1000000L / 384000);
                 double speed = 0, phase = 0;
                 int peers = timeline?.Read(shift, out speed, out phase) ?? 0;
-                var block = new Frame(++number, Timing.SourceTempo(peers,speed), phase, pcm, route.Label);
+                speed = Timing.SourceTempo(peers,speed);
+                if (mixxx != null) (speed,phase) = mixxx.Clock.At(Stopwatch.GetTimestamp(),shift);
+                var block = new Frame(++number, speed, phase, pcm, route.Label);
                 Meter(block, peers, o.Compact ? "Opus · 320 kbps" : "Float PCM · 48 kHz");
                 await socket.SendAsync(signal.Seal(block), WebSocketMessageType.Binary, true, lifetime);
                 deadline += 5;

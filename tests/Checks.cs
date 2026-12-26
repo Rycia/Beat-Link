@@ -14,6 +14,30 @@ class Checks
     [STAThread]
     static void Main()
     {
+        var mix=new MixxxClock();
+        long sec=System.Diagnostics.Stopwatch.Frequency;
+        void Tick(long time,int bpm){
+            mix.Message(0x90 | (50<<8) | (100<<16),time);
+            mix.Message(0x90 | (52<<8) | ((bpm-50)<<16),time);
+            mix.Message(0x90 | (50<<8),time+1);
+        }
+        Tick(sec,120);
+        Expect(mix.At(sec+sec/4,0)==(120d,0.5),"Mixxx 120 BPM half beat");
+        Tick(sec+sec/2,150);
+        var moved=mix.At(sec*17/10,0);
+        Expect(moved.Bpm==150 && Math.Abs(moved.Beat-1.5)<.001,"tempo change and phase correction");
+        mix.NextBar();
+        Tick(sec*19/10,150);
+        Expect(mix.At(sec*19/10,0).Beat==0 && mix.At(sec*4,0).Bpm==0,"downbeat reset and stale source");
+        var analyzer=new Analyzer();
+        var bands=new double[Analyzer.Bands];
+        for(int block=0;block<10;block++){
+            var audio=new byte[Codec.Bytes];
+            for(int i=0;i<240;i++) BitConverter.TryWriteBytes(audio.AsSpan(8*i),(float)Math.Sin(Math.Tau*(block*240+i)/48));
+            analyzer.Push(audio);
+        }
+        var levels=analyzer.Snapshot(bands);
+        Expect(levels.L>.99 && levels.R==0 && bands.Max()>.9 && Array.IndexOf(bands,bands.Max()) is 26 or 27,"1 kHz spectrum and stereo separation");
         var prefs = new Preferences { Role = 1, Join = "lan.example", Output = "out" };
         var window = new ConsoleView(prefs);
         Expect(((TempoProfile)window.Timing.SelectedItem).Name=="Resolume","default VJ output");

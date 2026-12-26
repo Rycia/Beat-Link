@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BeatBridge;
 
-enum TempoKind { Link, Osc, Off }
+enum TempoKind { Link, Osc, Off, Mixxx }
 
 sealed record TempoProfile(string Name, TempoKind Kind, string Help, bool Single = false)
 {
@@ -21,6 +21,8 @@ sealed record TempoProfile(string Name, TempoKind Kind, string Help, bool Single
         App("djay Pro", "Enable Ableton Link in djay Pro settings and play a deck with SYNC on. No Ableton Live installation needed.");
         App("Serato DJ Pro", "Connect primary hardware, enable SYNC and Snap to Beatgrid in DJ Preferences, then click Link.");
         App("VirtualDJ", "Activate the Ableton Link effect on the Master panel.");
+        if (send) profiles.Add(new("Mixxx · MIDI for light",TempoKind.Mixxx,
+            "In Mixxx → Preferences → Controllers, enable MIDI for light on a dedicated virtual MIDI port with Beat and BPM on. Pick the same port here. The first beat starts the four-count."));
         if (send) App("Resolume", "Choose View → Show Ableton Link, enable Link and set the composition BPM.");
         App("Ableton Live", "Enable Link in Live’s preferences and turn on Link in the transport bar.");
         profiles.Add(new("Shared Link session", TempoKind.Link, "Any number of Link peers can participate. All share tempo and four-beat phase."));

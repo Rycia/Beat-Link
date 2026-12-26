@@ -17,6 +17,17 @@ Beat Link runs one instance per Windows session. Either side can host. The host 
 
 ## BPM source and destination
 
+### Mixxx → Resolume
+
+1. On the DJ PC, create a dedicated virtual MIDI cable (for example, a loopMIDI port named Beat Link) before opening Mixxx. Leave the virtual port running.
+2. In Mixxx, go to Options → Preferences → Controllers. Select that port, load the bundled **MIDI for light** mapping, enable the device and enable both beat and BPM output. Apply the settings.
+3. In Beat Link select DJ, choose the master audio endpoint, then choose **Mixxx · MIDI for light** and the same MIDI input. Rescan audio if the port was added later.
+4. On the VJ PC select Resolume via Link for phase and tempo. Play a track with a reliable beat grid. Watch the live BPM, beat progress, four-count and stereo spectrum. If needed click **Next beat = 1** on the DJ PC just before the next downbeat.
+
+The [Mixxx mapping](https://github.com/mixxxdj/mixxx/blob/main/res/controllers/Midi_for_light-scripts.js) reports the selected deck on each beat via MIDI notes 50 and 52. It truncates BPM to a whole number and limits it to 50–177. Beat Link corrects phase on each pulse and starts a relative four-count with the first received beat. It cannot determine the actual bar downbeat from this mapping. Missing beats clear the tempo. Audio continues independently. The spectrum uses actual stereo samples at the sender or playback queue on the receiver.
+
+### Link and OSC
+
 Set these independently before connecting. The default route is **djay Pro → Resolume** with tempo and four-beat phase. On the receiving PC select **Resolume** under **BPM destination** and turn on Link in Resolume. Leave Link off in other apps if you only want Resolume to follow.
 
 - App presets provide setup instructions for djay Pro, [Serato DJ Pro](https://support.serato.com/hc/en-us/articles/228009728-Using-Link), [VirtualDJ](https://virtualdj.com/wiki/abletonlink.html), Resolume and Ableton Live. Link shares a clock and reports a peer count. It cannot identify an app by name. Each named source preset needs exactly one Link peer. If multiple peers are detected the audio keeps flowing but outgoing timing pauses. Make sure the sole peer is the intended one.

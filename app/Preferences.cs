@@ -8,6 +8,7 @@ class Preferences
     public bool VjHosts = true;
     public string SourceProfile = "djay Pro", DestinationProfile = "Resolume";
     public string OscPort = "7000";
+    public string MidiPort = "";
     public int Role, Mode, Quality, Buffer = 2;
     public string Input = "", Output = "", Host = "", Join = "", Trim = "0", Port = "47820";
     public byte[] Key = RandomNumberGenerator.GetBytes(32);

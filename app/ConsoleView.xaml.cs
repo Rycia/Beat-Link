@@ -65,6 +65,7 @@ public partial class ConsoleView : Window
         settings.Port = Tcp.Text;
         settings.Quality = EncodingChoice.SelectedIndex;
         settings.OscPort = OscNumber.Text;
+        if(MidiDevices.SelectedItem is string port) settings.MidiPort=port;
         if (Timing.SelectedItem is TempoProfile profile)
         {
             if (sender) settings.SourceProfile = profile.Name;
@@ -114,6 +115,8 @@ public partial class ConsoleView : Window
     {
         if (Timing.SelectedItem is not TempoProfile profile) return;
         TimingHelp.Text = profile.Help;
+        MidiPanel.Visibility=Downbeat.Visibility=profile.Kind==TempoKind.Mixxx ? Visibility.Visible : Visibility.Collapsed;
+        if(profile.Kind==TempoKind.Mixxx) ListMidi();
         OscBox.Visibility = profile.Kind == TempoKind.Osc ? Visibility.Visible : Visibility.Collapsed;
         Offset.IsEnabled = profile.Kind == TempoKind.Link;
     }
@@ -145,7 +148,18 @@ public partial class ConsoleView : Window
         }
         catch (Exception ex) { Info.Text = ex.Message; }
     }
-    void ListAudio(object sender, RoutedEventArgs e) => Populate((EndpointList.SelectedItem as Route)?.Key);
+    void ListMidi()
+    {
+        var previous=MidiDevices.SelectedItem as string ?? settings.MidiPort;
+        MidiDevices.ItemsSource=MixxxInput.Ports();
+        MidiDevices.SelectedItem=previous;
+        if(MidiDevices.Items.Count==0) TimingHelp.Text="Create a virtual MIDI port first, then rescan audio and enable MIDI for light in Mixxx.";
+    }
+    void ListAudio(object sender, RoutedEventArgs e){
+        Populate((EndpointList.SelectedItem as Route)?.Key);
+        if(MidiPanel.IsVisible && link==null)TimingInstructions();
+    }
+    void Realign(object sender,RoutedEventArgs e)=>link?.Grid?.NextBar();
     void RenderState()
     {
         bool idle = shutdown == null;
@@ -158,11 +172,19 @@ public partial class ConsoleView : Window
         From.Text = link?.Origin is { Length: > 0 } label ? "DJ source   /   " + label : "";
         Speed.Text = link?.Tempo ?? "Offline";
         Counters.Text = link?.Stats ?? "";
-        MeterBar.Value = link?.Peak ?? 0;
+        Downbeat.IsEnabled=link?.OnAir==true;
+        bool fresh=link!=null && Environment.TickCount64-link.Analyzer.Last<200;
+        if(!fresh && link?.Pulse>=0) Speed.Text="Waiting for audio";
+        double cycle=fresh && link!.Pulse>=0 ? link.Cycle : 0;
+        BeatPhase.Value=cycle%1;
+        BarPhase.Value=cycle/4;
+        Spectrum.Update(fresh?link!.Analyzer:null);
+        LeftLevel.Value=Spectrum.L;
+        RightLevel.Value=Spectrum.R;
         for (int n = 0; n < 4; n++)
         {
             var pad = (Label)Steps.Children[n];
-            bool on = n == link?.Pulse;
+            bool on = fresh && n == link?.Pulse;
             pad.Background = on ? Brushes.Aquamarine : Brushes.SlateBlue;
             pad.Foreground = on ? Brushes.Black : Brushes.White;
         }
@@ -234,6 +256,7 @@ public partial class ConsoleView : Window
             Capture();
             if (!int.TryParse(settings.Port, out int port) || port is < 1 or > 65535) throw new FormatException("Invalid TCP port.");
             var timing = (TempoProfile)Timing.SelectedItem;
+            if(timing.Kind==TempoKind.Mixxx && MidiDevices.SelectedItem==null)throw new FormatException("Choose the same MIDI port used by Mixxx.");
             int osc = 7000, offset = 0;
             if (timing.Kind == TempoKind.Osc && (!int.TryParse(settings.OscPort,out osc) || osc is <1 or >65535))
                 throw new FormatException("Enter the OSC input port from Resolume.");
@@ -244,7 +267,7 @@ public partial class ConsoleView : Window
             var options = new Options(route.Key, route.Monitor, settings.Quality == 1, delays[settings.Buffer], offset, settings.Mode, port, fields[0], fields[^1]);
             shutdown = new CancellationTokenSource();
             link = new Session(options, value => Dispatcher.Invoke(() => { ticket = value; }), settings, Permit)
-                { Routing = route, Transmit = sender, Timing = timing, OscPort = osc };
+                { Routing = route, Transmit = sender, Timing = timing, OscPort = osc, MidiPort=settings.MidiPort };
             RenderState();
             await Task.Run(() => hosting ? link.Host(shutdown.Token) : link.Join(shutdown.Token));
             Info.Text = "Session ended.";
